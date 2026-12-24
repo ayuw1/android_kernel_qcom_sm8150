@@ -42,6 +42,8 @@ def parse_boot_image(data):
         "header_version": header_version,
         "page_size": page_size,
         "kernel_size": kernel_size,
+        "ramdisk_size": ramdisk_size,
+        "second_size": second_size,
         "cmdline": cmdline.split(b"\0", 1)[0].decode("utf-8", "replace"),
         "name": name.split(b"\0", 1)[0].decode("utf-8", "replace"),
         "dtb_size": dtb_size,
@@ -49,9 +51,29 @@ def parse_boot_image(data):
     }
 
 
+DTB_MAGIC = b"\xd0\x0d\xfe\xed"
+
+
+def find_dtb(blob):
+    """Return the first valid flat device tree blob inside blob, or None."""
+    pos = 0
+    while True:
+        i = blob.find(DTB_MAGIC, pos)
+        if i < 0:
+            return None
+        if len(blob) - i >= 40:
+            size = struct.unpack_from(">I", blob, i + 4)[0]
+            if 40 <= size <= len(blob) - i:
+                return blob[i:i + size]
+        pos = i + 4
+
+
 def extract_kernel_and_config(kernel):
+    trailing = b""
     if kernel[:2] == b"\x1f\x8b":
-        kernel = gzip.decompress(kernel)
+        dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        kernel = dec.decompress(kernel) + dec.flush()
+        trailing = dec.unused_data
     m = re.search(rb"Linux version [^\n\x00]+", kernel)
     version = m.group(0).decode("utf-8", "replace") if m else "unknown"
     s = kernel.find(IKCFG_ST)
@@ -63,7 +85,7 @@ def extract_kernel_and_config(kernel):
         raise ValueError("kernel does not contain IKCFG_ED marker")
     dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
     config = dec.decompress(kernel[s:e])
-    return version, config
+    return version, config, trailing
 
 
 DEFAULT_MIRRORS = [
@@ -101,8 +123,7 @@ def main():
         "Referer": "https://xmfirmwareupdater.com/",
     })
 
-    boot = entry = source = None
-    errors = []
+    boot = dtbo = entry = source = None
     for url in urls:
         try:
             print(f"Trying range fetch: {url}", flush=True)
@@ -116,9 +137,12 @@ def main():
                       f"bytes, uncompressed {info.file_size} bytes)", flush=True)
                 boot = rz.read(entry)
                 source = url
+                dtbo_names = [n for n in names if os.path.basename(n).lower() == "dtbo.img"]
+                if dtbo_names:
+                    dtbo = rz.read(dtbo_names[0])
+                    print(f"  dtbo.img entry: {dtbo_names[0]} ({len(dtbo)} bytes)", flush=True)
                 break
         except Exception as exc:
-            errors.append(f"{url}: {exc}")
             print(f"  failed: {exc}", flush=True)
 
     if boot is None:
@@ -141,14 +165,30 @@ def main():
                 raise SystemExit("no boot.img in firmware zip; entries: " + ", ".join(names))
             boot = zf.read(entry)
             source = FIRMWARE_ZIP
+            dtbo_names = [n for n in names if os.path.basename(n).lower() == "dtbo.img"]
+            if dtbo_names:
+                dtbo = zf.read(dtbo_names[0])
         os.remove(tmp)
 
     hdr = parse_boot_image(boot)
-    version, config = extract_kernel_and_config(hdr["kernel"])
+    version, config, trailing = extract_kernel_and_config(hdr["kernel"])
+    # Flat DTB can live in the boot image dtb section (v2+) or appended to Image.gz-dtb
+    dtb = find_dtb(trailing) or find_dtb(boot[hdr["page_size"] + hdr["kernel_size"]:])
     md5 = hashlib.md5(boot).hexdigest()
-    cfg_path = os.path.join(out_dir, "surya_stock_defconfig")
-    with open(cfg_path, "wb") as f:
+    with open(os.path.join(out_dir, "surya_stock_defconfig"), "wb") as f:
         f.write(config)
+    if dtb:
+        with open(os.path.join(out_dir, "dtb.img"), "wb") as f:
+            f.write(dtb)
+        print(f"extracted dtb.img ({len(dtb)} bytes)")
+    else:
+        print("WARNING: no flat DTB found in boot.img")
+    if dtbo:
+        with open(os.path.join(out_dir, "dtbo.img"), "wb") as f:
+            f.write(dtbo)
+        print(f"extracted dtbo.img ({len(dtbo)} bytes)")
+    else:
+        print("WARNING: no dtbo.img found in ROM/firmware zip")
     with open(os.path.join(out_dir, "kernel-info.txt"), "w") as f:
         f.write(f"source_url: {source}\n")
         f.write(f"boot_img_entry: {entry}\n")
@@ -156,9 +196,11 @@ def main():
         f.write(f"boot_img_md5: {md5}\n")
         f.write(f"boot_header_version: {hdr['header_version']}\n")
         f.write(f"boot_cmdline: {hdr['cmdline']}\n")
+        f.write(f"dtb_size: {len(dtb) if dtb else 0}\n")
+        f.write(f"dtbo_size: {len(dtbo) if dtbo else 0}\n")
         f.write(f"{version}\n")
     print(version)
-    print(f"extracted {len(config)} bytes of kernel config to {cfg_path}")
+    print(f"extracted {len(config)} bytes of kernel config")
 
 
 if __name__ == "__main__":

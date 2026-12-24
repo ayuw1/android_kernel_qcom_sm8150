@@ -55,19 +55,45 @@ jobs:
           fi
           cat kernel-extract/kernel-info.txt
 
-      - name: Commit kernel-only artifacts
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev gcc-aarch64-linux-gnu
+
+      - name: Build surya kernel
+        run: |
+          make ARCH=arm64 O=out vendor/surya_defconfig > build.log 2>&1 || { tail -80 build.log; exit 1; }
+          make ARCH=arm64 O=out -j$(nproc) CROSS_COMPILE=aarch64-linux-gnu- Image.gz modules >> build.log 2>&1 || { tail -120 build.log; exit 1; }
+          ls -lh out/arch/arm64/boot/Image.gz
+          cp out/arch/arm64/boot/Image.gz kernel-extract/Image.gz
+
+      - name: Package AnyKernel3
+        run: |
+          if [ ! -f kernel-extract/dtb.img ] || [ ! -f kernel-extract/dtbo.img ]; then
+            echo "missing stock dtb.img or dtbo.img"; exit 1;
+          fi
+          mkdir -p ak3/kernels
+          cp -r anykernel3/. ak3/
+          cp kernel-extract/Image.gz ak3/kernels/Image.gz
+          cp kernel-extract/dtb.img ak3/kernels/dtb.img
+          cp kernel-extract/dtbo.img ak3/kernels/dtbo.img
+          (cd ak3 && zip -r9 ../kernel-extract/AnyKernel3-surya-miui14.zip .)
+          ls -lh kernel-extract/
+
+      - name: Commit build artifacts
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -f --ignore-unmatch kernel-extract-error.txt
           git add -f kernel-extract
-          git commit --no-verify -m "surya: Extract MIUI 14 stock kernel config from boot.img"
+          git commit --no-verify -m "surya: MIUI 14 stock kernel config, dtb/dtbo and AnyKernel3 package"
           git push -f origin HEAD:refs/heads/surya-miui14-kernel-extract
 
       - name: Report failure
         if: failure()
         run: |
           cp extract.log kernel-extract-error.txt 2>/dev/null || true
+          tail -120 build.log >> kernel-extract-error.txt 2>/dev/null || true
           echo "ROM_URL=$ROM_URL" >> kernel-extract-error.txt
           echo "ROM_MD5=$ROM_MD5" >> kernel-extract-error.txt
           echo "Run: $GITHUB_RUN_ID" >> kernel-extract-error.txt
