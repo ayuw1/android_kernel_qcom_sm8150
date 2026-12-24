@@ -50,6 +50,11 @@ extern char __dtb_end[];
 /* Other Prototypes */
 extern int of_fdt_get_ddrtype(void);
 
+#ifdef CONFIG_BOOT_INFO
+extern void early_init_dt_setup_pureason_arch(unsigned long pu_reason);
+void __init early_init_dt_check_for_powerup_reason(unsigned long node);
+#endif
+
 /* For scanning the flat device-tree at boot time */
 extern int of_scan_flat_dt(int (*it)(unsigned long node, const char *uname,
 				     int depth, void *data),
