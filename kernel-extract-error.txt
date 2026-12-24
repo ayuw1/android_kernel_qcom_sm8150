@@ -1,0 +1,26 @@
+Trying range fetch: https://bn.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip
+  failed: 403 Client Error: Forbidden for url: https://bn.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip
+Trying range fetch: https://cdnorg.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip
+  failed: 403 Client Error: Forbidden for url: https://cdnorg.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip
+Trying range fetch: https://bkt-sgp-miui-ota-update-alisgp.oss-ap-southeast-1.aliyuncs.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip
+  boot.img entry: boot.img (compressed 16062739 bytes, uncompressed 134217728 bytes)
+  dtbo.img entry: firmware-update/dtbo.img (8388608 bytes)
+extracted dtb.img (54818 bytes)
+extracted dtbo.img (8388608 bytes)
+Linux version 4.14.190-perf-gc58615f0c505 (builder@non-pangu-pod-mkdgs) (clang version 10.0.7 for Android NDK, GNU ld (binutils-2.27-bd24d23f) 2.27.0.20170315) #1 SMP PREEMPT Mon Jun 12 20:45:59 CST 2023
+extracted 161340 bytes of kernel config
+  HOSTCC  scripts/basic/fixdep
+  GEN     ./Makefile
+  HOSTCC  scripts/kconfig/conf.o
+  YACC    scripts/kconfig/zconf.tab.c
+  LEX     scripts/kconfig/zconf.lex.c
+  HOSTCC  scripts/kconfig/zconf.tab.o
+  HOSTLD  scripts/kconfig/conf
+../scripts/as-version.sh: 59: ../scripts/min-tool-version.sh: not found
+scripts/Kconfig.include:53: Sorry, this assembler is not supported.
+make[2]: *** [../scripts/kconfig/Makefile:104: vendor/surya_defconfig] Error 1
+make[1]: *** [/home/runner/work/android_kernel_qcom_sm8150/android_kernel_qcom_sm8150/Makefile:600: vendor/surya_defconfig] Error 2
+make: *** [Makefile:153: sub-make] Error 2
+ROM_URL=https://bigota.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip
+ROM_MD5=9aaad01ef31ebf6817b2668ce5128fc8
+Run: 51571093579
