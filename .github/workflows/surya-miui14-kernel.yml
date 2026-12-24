@@ -1,0 +1,78 @@
+name: Extract MIUI 14 surya kernel config
+
+# Downloads only boot.img (via HTTP Range) from the official Xiaomi MIUI 14
+# ROM for surya, extracts the embedded kernel .config (IKCFG_ST) and commits
+# the small kernel-only artifacts to the surya-miui14-kernel-extract branch.
+# No full ROM/firmware dump is stored.
+
+on:
+  push:
+    branches: [arena/2e9f59ba-android-kernel-qcom-sm8150]
+    paths:
+      - '.github/workflows/surya-miui14-kernel.yml'
+      - 'scripts/extract_surya_kernel.py'
+  workflow_dispatch:
+    inputs:
+      rom_url:
+        description: Official MIUI 14 surya recovery ROM URL
+        required: true
+        default: https://bigota.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip
+      rom_md5:
+        description: Official ROM MD5 (from XiaomiFirmwareUpdater tracker)
+        required: true
+        default: 9aaad01ef31ebf6817b2668ce5128fc8
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    env:
+      ROM_URL: ${{ inputs.rom_url || 'https://bigota.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip' }}
+      ROM_MD5: ${{ inputs.rom_md5 || '9aaad01ef31ebf6817b2668ce5128fc8' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install remotezip
+        run: python3 -m pip install --quiet remotezip
+
+      - name: Extract kernel config from boot.img only
+        run: |
+          echo "ROM_URL=$ROM_URL"
+          echo "ROM_MD5=$ROM_MD5"
+          DEFAULT_URL='https://bigota.d.miui.com/V14.0.2.0.SJGMIXM/miui_SURYAGlobal_V14.0.2.0.SJGMIXM_9aaad01ef3_12.0.zip'
+          if [ "$ROM_URL" = "$DEFAULT_URL" ]; then
+            python3 scripts/extract_surya_kernel.py kernel-extract > extract.log 2>&1 || { cat extract.log; exit 1; }
+          else
+            python3 scripts/extract_surya_kernel.py kernel-extract "$ROM_URL" > extract.log 2>&1 || { cat extract.log; exit 1; }
+          fi
+          cat kernel-extract/kernel-info.txt
+
+      - name: Commit kernel-only artifacts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -f --ignore-unmatch kernel-extract-error.txt
+          git add -f kernel-extract
+          git commit --no-verify -m "surya: Extract MIUI 14 stock kernel config from boot.img"
+          git push -f origin HEAD:refs/heads/surya-miui14-kernel-extract
+
+      - name: Report failure
+        if: failure()
+        run: |
+          cp extract.log kernel-extract-error.txt 2>/dev/null || true
+          echo "ROM_URL=$ROM_URL" >> kernel-extract-error.txt
+          echo "ROM_MD5=$ROM_MD5" >> kernel-extract-error.txt
+          echo "Run: $GITHUB_RUN_ID" >> kernel-extract-error.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f kernel-extract-error.txt
+          git commit --no-verify -m "surya: workflow diagnostic" || true
+          git push -f origin HEAD:refs/heads/surya-miui14-kernel-extract
